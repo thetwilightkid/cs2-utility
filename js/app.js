@@ -109,11 +109,11 @@ function stage(l) {
 }
 
 function card(l) {
-  const md = l.media, tab = (k, n) => `<button data-shot="${k}" aria-pressed="${S.shot === k}">${`<img src="${esc(md[k === 'clip' ? 'land' : k])}" alt="">`}${n}</button>`;
+  const md = l.media, tab = (k, n) => `<button data-shot="${k}" aria-pressed="${S.shot === k}">${`<img src="${esc(md[k === 'clip' ? (md.land ? 'land' : 'stand') : k])}" alt="">`}${n}</button>`;
   return `<article class="card"><div class="top"><div><h2>${esc(l.to)} ${TYPES[l.type].toLowerCase()}</h2>
     <p class="dim">${map2(l.map)}, ${l.side} side${l.from ? `, from ${esc(l.from)}` : ''}</p></div><button class="act" data-back>Back</button></div>
     <div class="throw">${keys(l.throw)}</div>
-    ${md ? `<div id="stage">${stage(l)}</div><div class="tabs">${tab('stand', 'Stand')}${tab('wide', 'Look')}${tab('aim', 'Aim')}${tab('land', 'Result')}${tab('clip', 'Clip')}</div>`
+    ${md ? `<div id="stage">${stage(l)}</div><div class="tabs">${tab('stand', 'Stand')}${tab('wide', 'Look')}${tab('aim', 'Aim')}${md.land ? tab('land', 'Result') : ''}${tab('clip', 'Clip')}</div>`
       : `<p class="warn">No clip yet. In practice mode, copy the position below and paste it in the console: it puts you on the exact spot with the exact aim. Throw it, record it, then run <code>add CLIP --attach ${esc(l.id)}</code>.</p>`}
     <dl>${l.stand ? `<dt>Stand</dt><dd>${esc(l.stand)}</dd>` : ''}${l.aim ? `<dt>Aim</dt><dd>${esc(l.aim)}</dd>` : ''}${l.note ? `<dt>Note</dt><dd>${esc(l.note)}</dd>` : ''}
     ${l.src === 'community' ? '<dt>Source</dt><dd>Community guide from December 2024. Throw it once before you trust it in a match.</dd>' : ''}</dl>
@@ -199,7 +199,7 @@ function back() { S.id = null; history.replaceState(null, '', '#' + S.map); draw
 function setMap(id) { Object.assign(S, { map: id, id: null, spot: null, q: '', lower: false }); D = null; $('#q').value = ''; store.set('map', id); if (S.view === 'guide') S.view = 'find'; history.replaceState(null, '', '#' + id); draw(); $('#main').scrollTop = 0; }
 function toast(t) { $('#toast').textContent = t; $('#toast').classList.add('on'); setTimeout(() => $('#toast').classList.remove('on'), 1800); }
 function toggleKnown() { known[S.id] ? delete known[S.id] : known[S.id] = 1; store.set('known', known); draw(); }
-function setShot(k) { if (!byId(S.id)?.media) return; S.shot = k; $('#stage').innerHTML = stage(byId(S.id)); document.querySelectorAll('[data-shot]').forEach(b => b.setAttribute('aria-pressed', b.dataset.shot === k)); }
+function setShot(k) { if (!byId(S.id)?.media?.[k]) return; S.shot = k; $('#stage').innerHTML = stage(byId(S.id)); document.querySelectorAll('[data-shot]').forEach(b => b.setAttribute('aria-pressed', b.dataset.shot === k)); }
 
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;

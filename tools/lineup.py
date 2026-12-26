@@ -119,19 +119,30 @@ def find_moments(d, crouch_aim=False):
             "land": (n - 5) / FPS, "length": n / FPS}
 
 
-def make_media(video, lid, m):
+def make_media(video, lid, m, result=True):
     MEDIA.mkdir(exist_ok=True)
     # A new name each time, so that browsers never show an old cached clip.
     stem = f"{lid}-{int(time.time()) % 10**7:x}"
     big = "scale=1280:-2"
     for name, vf in (("stand", big), ("aim", "crop=iw/3:ih/3," + big), ("wide", big), ("land", big)):
+        if name == "land" and not result:
+            continue
         t = m["aim"] if name == "wide" else m[name]
         run(["ffmpeg", "-v", "error", "-y", "-ss", f"{t:.3f}", "-i", video, "-frames:v", "1", "-vf", vf,
              "-c:v", "libwebp", "-quality", "80", MEDIA / f"{stem}-{name}.webp"])
     run(["ffmpeg", "-v", "error", "-y", "-i", video, "-an", "-vf", "fps=30,scale=-2:720", "-c:v", "libx264",
          "-preset", "slow", "-crf", "27", "-pix_fmt", "yuv420p", "-movflags", "+faststart", MEDIA / f"{stem}.mp4"])
-    out = {k: f"media/{stem}-{k}.webp" for k in ("stand", "aim", "wide", "land")}
+    out = {k: f"media/{stem}-{k}.webp" for k in ("stand", "aim", "wide", "land") if k != "land" or result}
     out["clip"] = f"media/{stem}.mp4"
+    return out
+
+
+def trimmed(video, start, end):
+    """A copy with only start..end, so that a desktop, menu or chat box around the throw never gets published."""
+    out = ROOT / "tools" / ".look" / "trim.mp4"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    run(["ffmpeg", "-v", "error", "-y", "-ss", f"{start:.3f}", "-i", video, "-t", f"{end - start:.3f}", "-an",
+         "-c:v", "libx264", "-preset", "veryfast", "-crf", "14", "-pix_fmt", "yuv420p", out])
     return out
 
 
@@ -262,14 +273,20 @@ def add(a, items):
         if twin:
             target["land"] = twin["land"]
 
-    m = find_moments(motion(video), target["throw"]["crouch"] == "aim")
+    src, start = video, 0.0
+    if a.trim:
+        start, end = a.trim
+        0 <= start < end or die("--trim needs START END in seconds")
+        src = trimmed(video, start, end)
+    m = find_moments(motion(src), target["throw"]["crouch"] == "aim")
     for k in ("aim", "stand", "land"):
         v = getattr(a, k + "_at")
         if v is not None:
-            m[k] = v
+            m[k] = v - start          # given in seconds of the original recording
+            0 <= m[k] < m["length"] or die(f"--{k}-at is outside the clip")
     print("  aim {aim:.2f}s, throw {release:.2f}s, result {land:.2f}s of {length:.1f}s".format(**m)
           + ("" if m["cut"] else "  (no teleport found: check the result picture)"))
-    media = make_media(video, target["id"], m)
+    media = make_media(src, target["id"], m, result=target["type"] != "flash")   # a white screen says nothing
     drop_media(target)
     target["media"], target["src"] = media, "mine"
     save(items)
@@ -385,6 +402,7 @@ def main():
         p.add_argument("--console", help="path to console.log, to read getpos by itself")
         for k in ("stand", "aim", "land"):
             p.add_argument(f"--{k}-at", type=float, metavar="SEC", help=f"override the {k} moment")
+        p.add_argument("--trim", type=float, nargs=2, metavar=("START", "END"), help="use only this part of the recording")
         p.add_argument("--push", action="store_true")
     p = sub.add_parser("new"); p.add_argument("folder")
     p = sub.add_parser("look"); p.add_argument("video"); p.add_argument("--out", default=str(ROOT / "tools" / ".look"))
