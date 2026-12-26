@@ -452,6 +452,8 @@ def main():
 
 
 if __name__ == "__main__":
+    for out in (sys.stdout, sys.stderr):      # Windows would garble Russian names otherwise
+        out.reconfigure(encoding="utf-8", errors="replace")
     try:
         main()
     except KeyboardInterrupt:
